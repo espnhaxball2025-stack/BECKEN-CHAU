@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>¡Fuera Becken de SUT!</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e1e2f, #2b2b40);
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .container {
+            background: #252538;
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            text-align: center;
+            max-width: 500px;
+            width: 90%;
+            border: 2px solid #ff4757;
+        }
+
+        h1 {
+            color: #ff4757;
+            font-size: 26px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        p.subtitle {
+            color: #a4b0be;
+            font-size: 14px;
+            margin-bottom: 30px;
+        }
+
+        .counter-box {
+            font-size: 48px;
+            font-weight: bold;
+            color: #2ed573;
+            margin: 20px 0;
+            text-shadow: 0 0 10px rgba(46, 213, 115, 0.4);
+        }
+
+        .btn {
+            background-color: #ff4757;
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            width: 100%;
+            margin-top: 10px;
+            box-shadow: 0 4px 15px rgba(255, 71, 87, 0.4);
+        }
+
+        .btn:hover {
+            background-color: #ff6b81;
+            transform: translateY(-2px);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn-spam {
+            background-color: #ffa502;
+            box-shadow: 0 4px 15px rgba(255, 165, 2, 0.4);
+        }
+
+        .btn-spam:hover {
+            background-color: #ffb143;
+        }
+
+        .mensaje-exito {
+            margin-top: 15px;
+            color: #2ed573;
+            font-weight: bold;
+            min-height: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>¡Firmas para que Becken renuncie a SUT!</h1>
+        <p class="subtitle">Basta de dictadura, hacé justicia con tus propias manos (y con un poco de trampa).</p>
+        
+        <div class="counter-box" id="contador">14823</div>
+        <p>Firmas totales recolectadas (más o menos)</p>
+
+        <button class="btn" onclick="firmar()">¡Firmar en serio!</button>
+        <button class="btn btn-spam" onclick="fraudeElectoral()">🔥 Meter 500 firmas de golpe (Fraude PRO)</button>
+
+        <div class="mensaje-exito" id="msg"></div>
+    </div>
+
+    <script>
+        // Arranca con un número falopa guardado en localStorage o por defecto
+        let totalFirmas = localStorage.getItem('firmas_becken');
+        if (!totalFirmas) {
+            totalFirmas = 14823;
+            localStorage.setItem('firmas_becken', totalFirmas);
+        } else {
+            totalFirmas = parseInt(totalFirmas);
+        }
+
+        document.getElementById('contador').innerText = totalFirmas.toLocaleString();
+
+        function actualizarPantalla(mensaje) {
+            document.getElementById('contador').innerText = totalFirmas.toLocaleString();
+            localStorage.setItem('firmas_becken', totalFirmas);
+            
+            const msgEl = document.getElementById('msg');
+            msgEl.innerText = mensaje;
+            setTimeout(() => {
+                msgEl.innerText = "";
+            }, 3000);
+        }
+
+        function firmar() {
+            totalFirmas++;
+            actualizarPantalla("¡Firma registrada! Ya sumaste tu granito de arena, fantasma.");
+        }
+
+        function fraudeElectoral() {
+            totalFirmas += 500;
+            actualizarPantalla("¡Biondi estaría orgulloso! 500 votos truchos adentro de la urna.");
+        }
+    </script>
+
+</body>
+</html>
