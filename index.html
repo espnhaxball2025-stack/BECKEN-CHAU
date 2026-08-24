@@ -75,15 +75,6 @@
             transform: translateY(0);
         }
 
-        .btn-spam {
-            background-color: #ffa502;
-            box-shadow: 0 4px 15px rgba(255, 165, 2, 0.4);
-        }
-
-        .btn-spam:hover {
-            background-color: #ffb143;
-        }
-
         .mensaje-exito {
             margin-top: 15px;
             color: #2ed573;
@@ -96,22 +87,21 @@
 
     <div class="container">
         <h1>¡Firmas para que Becken renuncie a SUT!</h1>
-        <p class="subtitle">Basta de dictadura, hacé justicia con tus propias manos (y con un poco de trampa).</p>
+        <p class="subtitle">Basta de dictadura, hacé justicia con tus propias manos.</p>
         
-        <div class="counter-box" id="contador">14823</div>
-        <p>Firmas totales recolectadas (más o menos)</p>
+        <div class="counter-box" id="contador">0</div>
+        <p>Firmas totales recolectadas</p>
 
-        <button class="btn" onclick="firmar()">¡Firmar en serio!</button>
-        <button class="btn btn-spam" onclick="fraudeElectoral()">🔥 Meter 500 firmas de golpe (Fraude PRO)</button>
+        <button class="btn" onclick="firmar()">¡Firmar!</button>
 
         <div class="mensaje-exito" id="msg"></div>
     </div>
 
     <script>
-        // Arranca con un número falopa guardado en localStorage o por defecto
+        // Arranca en 0 limpio, guardando en localStorage
         let totalFirmas = localStorage.getItem('firmas_becken');
-        if (!totalFirmas) {
-            totalFirmas = 14823;
+        if (totalFirmas === null) {
+            totalFirmas = 0;
             localStorage.setItem('firmas_becken', totalFirmas);
         } else {
             totalFirmas = parseInt(totalFirmas);
@@ -132,12 +122,7 @@
 
         function firmar() {
             totalFirmas++;
-            actualizarPantalla("¡Firma registrada! Ya sumaste tu granito de arena, fantasma.");
-        }
-
-        function fraudeElectoral() {
-            totalFirmas += 500;
-            actualizarPantalla("¡Biondi estaría orgulloso! 500 votos truchos adentro de la urna.");
+            actualizarPantalla("¡Firma registrada con éxito, zapallo!");
         }
     </script>
 
