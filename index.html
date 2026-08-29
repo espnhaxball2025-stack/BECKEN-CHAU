@@ -1,1007 +1,720 @@
 <!DOCTYPE html>
-<html lang="es" class="h-full bg-slate-950 text-slate-100">
+<html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>HaxVAR Pro - Analizador de Repeticiones y HBR2</title>
-    <link rel="icon" type="image/png" href="https://placehold.co/32x32/ef4444/ffffff?text=VAR">
+    <title>Hax Overlays </title>
+    
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     
+    <!-- React & ReactDOM (Standalone) -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel (Para compilar JSX en el navegador) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- PeerJS (Para conectar tu Chrome con el OBS sin servidor) -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+
     <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            user-select: none;
+        body { margin: 0; padding: 0; font-family: 'Inter', sans-serif; background-color: transparent; }
+        
+        /* Animaciones para los goles */
+        @keyframes goalBanner {
+            0% { transform: scale(0.5); opacity: 0; }
+            20% { transform: scale(1.2); opacity: 1; }
+            80% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(0.8); opacity: 0; }
         }
-        .font-tech {
-            font-family: 'Chakra Petch', sans-serif;
+        .animate-goal {
+            animation: goalBanner 2.5s ease-in-out forwards;
         }
-        /* TV VAR Scanline Overlay */
-        .var-scanlines {
-            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
-                        linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
-            background-size: 100% 4px, 3px 100%;
-            pointer-events: none;
-        }
-        /* Custom Range Slider */
-        input[type=range] {
-            accent-color: #ef4444;
-        }
-        /* Custom Scrollbar */
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #0f172a;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #334155;
-            border-radius: 3px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #ef4444;
-        }
+
+        /* Ocultar scrollbar en OBS */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
     </style>
 </head>
-<body class="h-full flex flex-col overflow-x-hidden bg-slate-950">
-
-    <header class="bg-slate-900 border-b border-slate-800 px-4 py-2.5 flex items-center justify-between shrink-0 shadow-xl">
-        <div class="flex items-center gap-3">
-            <div class="bg-red-600 text-white p-2 rounded-lg font-black tracking-widest text-xs flex items-center gap-1.5 shadow-lg shadow-red-900/40">
-                <span class="w-2.5 h-2.5 rounded-full bg-white"></span>
-                VAR CABIN
-            </div>
-            <div>
-                <h1 class="text-xl font-black italic tracking-tighter text-white font-tech flex items-center gap-2">
-                    HAXVAR <span class="text-red-500 font-normal text-xs uppercase tracking-widest bg-slate-800 px-2 py-0.5 rounded border border-slate-700">SYSTEM PRO v3.0</span>
-                </h1>
-            </div>
-        </div>
-
-        <!-- Center Status / File Metadata -->
-        <div class="hidden md:flex items-center gap-6 text-xs bg-slate-950/80 px-4 py-1.5 rounded-full border border-slate-800 font-mono">
-            <div class="flex items-center gap-2">
-                <span class="text-slate-500 uppercase">MODO:</span>
-                <span id="badgeMode" class="text-yellow-400 font-bold">ESPERANDO ARCHIVO</span>
-            </div>
-            <div class="w-px h-3 bg-slate-800"></div>
-            <div class="flex items-center gap-2">
-                <span class="text-slate-500 uppercase">FORMATO:</span>
-                <span id="badgeFormat" class="text-slate-300">N/A</span>
-            </div>
-            <div class="w-px h-3 bg-slate-800"></div>
-            <div class="flex items-center gap-2">
-                <span class="text-slate-500 uppercase">FPS:</span>
-                <span id="badgeFps" class="text-emerald-400 font-bold">60.0</span>
-            </div>
-        </div>
-    </header>
-
-    <main class="flex-1 flex flex-col lg:flex-row overflow-hidden p-3 gap-3">
-
-        <!-- LEFT COLUMN: Canvas Video Screen & Playback Timeline -->
-        <div class="flex-1 flex flex-col gap-3 min-w-0">
-            
-            <!-- Video / Canvas Screen Box -->
-            <div class="relative flex-1 bg-black rounded-xl overflow-hidden shadow-2xl border border-slate-800 flex items-center justify-center group" id="screenContainer">
-                
-                <!-- Haxball Official Engine Iframe -->
-                <iframe id="haxballIframe" src="about:blank" class="hidden absolute inset-0 w-full h-full border-0 z-0"></iframe>
-
-                <!-- Source Hidden Video Element -->
-                <video id="sourceVideo" class="hidden absolute inset-0 w-full h-full" crossorigin="anonymous" playsinline></video>
-                
-                <!-- Dynamic High-Res Render Canvas (VAR Layer) -->
-                <canvas id="varCanvas" class="absolute inset-0 w-full h-full cursor-crosshair object-contain z-10 pointer-events-none"></canvas>
-
-                <!-- Overlay toggle for Iframe Mode -->
-                <div id="iframeModeToggle" class="absolute top-4 left-1/2 -translate-x-1/2 z-30 hidden bg-slate-900/95 backdrop-blur border border-slate-700 p-1.5 rounded-xl shadow-2xl flex items-center gap-1.5 transition-all">
-                    <button id="btnModeHaxball" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold transition shadow-inner">🎮 CONTROLAR HAXBALL</button>
-                    <button id="btnModeVAR" class="px-4 py-2 rounded-lg hover:bg-slate-800 text-slate-300 text-xs font-bold transition">🖌️ TRAZAR VAR</button>
-                </div>
-
-                <!-- TV Scanline Overlay -->
-                <div class="absolute inset-0 var-scanlines z-20 pointer-events-none"></div>
-
-                <!-- VAR Decision Watermark Overlay -->
-                <div id="decisionWatermark" class="absolute top-4 left-4 z-20 hidden pointer-events-none">
-                    <div id="decisionTag" class="bg-red-600/90 text-white font-tech font-black text-xl px-4 py-1.5 rounded-lg border-2 border-red-400 shadow-2xl tracking-wider uppercase">
-                        REVISIÓN DE OFFSIDE
-                    </div>
-                </div>
-
-                <!-- Goal Line Tech Decision Banner (GLT) -->
-                <div id="gltBanner" class="absolute top-4 right-4 z-20 hidden pointer-events-none transition-all duration-300">
-                    <div id="gltStatus" class="bg-emerald-600 text-white font-tech font-black text-2xl px-6 py-2 rounded-xl border-4 border-emerald-300 shadow-2xl uppercase tracking-widest">
-                        GOAL!
-                    </div>
-                </div>
-
-                <!-- Upload Drag & Drop Dropzone Overlay -->
-                <div id="dropZone" class="absolute inset-0 bg-slate-950/95 z-30 flex flex-col items-center justify-center p-6 text-center transition-opacity duration-300">
-                    <div class="max-w-md w-full border-2 border-dashed border-slate-700 hover:border-red-500 rounded-2xl p-8 bg-slate-900/50 hover:bg-slate-900 transition-all group flex flex-col items-center">
-                        <div class="w-16 h-16 rounded-full bg-red-950/60 border border-red-800 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform cursor-pointer" id="btnBrowseFile">
-                            <svg class="w-8 h-8 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
-                        </div>
-                        <h2 class="text-lg font-bold text-slate-100 mb-1">Cargar Video MP4</h2>
-                        <p class="text-xs text-slate-400 mb-6">Arrastrá tu archivo de video o hacé clic arriba</p>
-                        
-                        <div class="w-full pt-6 border-t border-slate-800">
-                            <span class="text-[10px] text-slate-500 font-bold uppercase tracking-widest block mb-3">O analizar repetición original</span>
-                            <button id="btnLoadHaxballEngine" class="w-full bg-[#374151] hover:bg-[#4b5563] text-white py-3 px-4 rounded-xl text-xs font-bold border border-[#4b5563] shadow-lg transition flex items-center justify-center gap-2">
-                                <svg class="w-4 h-4 text-emerald-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
-                                ABRIR MOTOR HAXBALL REAL (.HBR2)
-                            </button>
-                            <p class="text-[10px] text-slate-500 mt-2">Carga el motor oficial para precisión del 100%</p>
-                        </div>
-                    </div>
-                    <input type="file" id="fileInput" accept="video/mp4, video/webm" class="hidden">
-                </div>
-            </div>
-
-            <div class="bg-slate-900 border border-slate-800 p-3 rounded-xl shadow-lg flex flex-col gap-2.5">
-                
-                <!-- Scrubber Timeline & Incident Markers -->
-                <div class="relative flex items-center gap-3">
-                    <span id="txtTimeCurrent" class="text-xs font-mono font-bold text-red-400 w-16 text-right">00:00.00</span>
-                    <div class="relative flex-1 flex items-center">
-                        <input type="range" id="timelineScrubber" value="0" min="0" max="100" step="0.01" disabled class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer disabled:opacity-30 z-10">
-                        <div id="bookmarkContainer" class="absolute inset-0 pointer-events-none z-20"></div>
-                    </div>
-                    <span id="txtTimeTotal" class="text-xs font-mono font-bold text-slate-400 w-16">00:00.00</span>
-                </div>
-
-                <!-- Transport & Frame Buttons -->
-                <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
-                    
-                    <div class="flex items-center gap-1.5">
-                        <!-- Play / Pause -->
-                        <button id="btnPlayPause" disabled class="bg-red-600 hover:bg-red-500 text-white p-2.5 rounded-lg font-bold transition disabled:opacity-40 flex items-center justify-center w-10 h-10 shadow">
-                            <svg id="iconPlay" class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
-                            <svg id="iconPause" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
-                        </button>
-
-                        <!-- Frame Steppers -->
-                        <div class="flex bg-slate-950 rounded-lg border border-slate-800 p-0.5">
-                            <button id="btnFrameBack10" disabled title="-10 Cuadros" class="p-1.5 hover:bg-slate-800 text-slate-300 rounded disabled:opacity-40 font-mono text-xs font-bold">-10f</button>
-                            <button id="btnFrameBack1" disabled title="Cuadro Anterior (←)" class="p-1.5 hover:bg-slate-800 text-slate-200 rounded disabled:opacity-40"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg></button>
-                            <div class="px-2 flex items-center justify-center text-[10px] font-mono font-bold text-slate-400 border-x border-slate-800" id="txtFrameCount">FRAME 0</div>
-                            <button id="btnFrameFwd1" disabled title="Cuadro Siguiente (→)" class="p-1.5 hover:bg-slate-800 text-slate-200 rounded disabled:opacity-40"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg></button>
-                            <button id="btnFrameFwd10" disabled title="+10 Cuadros" class="p-1.5 hover:bg-slate-800 text-slate-300 rounded disabled:opacity-40 font-mono text-xs font-bold">+10f</button>
-                        </div>
-                    </div>
-
-                    <!-- Playback Speed Selector -->
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-[11px] font-bold text-slate-400">VELOCIDAD:</span>
-                        <div class="flex bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-xs">
-                            <button class="speed-btn px-2 py-1 rounded text-slate-400 hover:text-white" data-speed="0.1">0.1x</button>
-                            <button class="speed-btn px-2 py-1 rounded text-slate-400 hover:text-white" data-speed="0.25">0.25x</button>
-                            <button class="speed-btn px-2 py-1 rounded text-slate-400 hover:text-white" data-speed="0.5">0.5x</button>
-                            <button class="speed-btn px-2 py-1 rounded text-white bg-red-600 font-bold" data-speed="1.0">1.0x</button>
-                            <button class="speed-btn px-2 py-1 rounded text-slate-400 hover:text-white" data-speed="2.0">2.0x</button>
-                        </div>
-                    </div>
-
-                    <!-- Audio Volume / Mute -->
-                    <div class="flex items-center gap-2">
-                        <button id="btnMute" class="p-2 text-slate-400 hover:text-white transition">
-                            <svg id="iconVolOn" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
-                            <svg id="iconVolOff" class="w-4 h-4 hidden text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"></path></svg>
-                        </button>
-                    </div>
-
-                </div>
-
-            </div>
-
-        </div>
-
-        <div class="w-full lg:w-96 bg-slate-900 rounded-xl border border-slate-800 shadow-xl flex flex-col overflow-hidden shrink-0">
-            
-            <!-- Navigation Tabs -->
-            <div class="flex border-b border-slate-800 bg-slate-950 font-tech">
-                <button class="tab-btn flex-1 py-2.5 text-xs font-bold text-red-500 border-b-2 border-red-500 flex items-center justify-center gap-1.5" data-tab="tools">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                    HERRAMIENTAS VAR
-                </button>
-                <button class="tab-btn flex-1 py-2.5 text-xs font-bold text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1.5" data-tab="data">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-                    DATOS HBR2
-                </button>
-                <button class="tab-btn flex-1 py-2.5 text-xs font-bold text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1.5" data-tab="incidents">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>
-                    INCIDENTES
-                </button>
-            </div>
-
-            <div class="flex-1 p-4 overflow-y-auto space-y-5" id="tabContentContainer">
-                
-                <!-- TAB 1: VAR TOOLS -->
-                <div id="tab-tools" class="space-y-4">
-                    
-                    <!-- Line & Marker Selector -->
-                    <div>
-                        <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2 block">Trazo y Trazado de Fuera de Juego</label>
-                        <div class="grid grid-cols-2 gap-2">
-                            <button class="tool-btn active flex items-center gap-2 p-2.5 rounded-lg border-2 border-red-500 bg-red-950/40 text-xs font-bold text-white transition" data-tool="offside-red">
-                                <span class="w-3 h-3 rounded-full bg-red-500 shrink-0"></span>
-                                <span>Offside (Rojo)</span>
-                            </button>
-                            <button class="tool-btn flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-950/60 hover:bg-slate-800 text-xs font-bold text-slate-300 transition" data-tool="def-blue">
-                                <span class="w-3 h-3 rounded-full bg-blue-500 shrink-0"></span>
-                                <span>Defensa (Azul)</span>
-                            </button>
-                            <button class="tool-btn flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-950/60 hover:bg-slate-800 text-xs font-bold text-slate-300 transition" data-tool="glt-yellow">
-                                <span class="w-3 h-3 rounded-full bg-yellow-400 shrink-0"></span>
-                                <span>Línea Gol (GLT)</span>
-                            </button>
-                            <button class="tool-btn flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-950/60 hover:bg-slate-800 text-xs font-bold text-slate-300 transition" data-tool="spotlight">
-                                <span class="w-3 h-3 rounded-full bg-amber-300 shrink-0"></span>
-                                <span>Lupa / Foco</span>
-                            </button>
-                            <button class="tool-btn flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-950/60 hover:bg-slate-800 text-xs font-bold text-slate-300 transition" data-tool="arrow">
-                                <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
-                                <span>Vector Flecha</span>
-                            </button>
-                            <button class="tool-btn flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-950/60 hover:bg-slate-800 text-xs font-bold text-slate-300 transition" data-tool="pencil">
-                                <svg class="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                                <span>Lápiz Libre</span>
-                            </button>
-                            <button class="tool-btn col-span-2 flex items-center justify-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-950/60 hover:bg-slate-800 text-xs font-bold text-slate-300 transition" data-tool="pan">
-                                <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11"></path></svg>
-                                <span>Mover / Panorámica Cámara</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Zoom Lens & Pan Controller -->
-                    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2.5">
-                        <div class="flex items-center justify-between">
-                            <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Zoom Óptico VAR</label>
-                            <span id="lblZoom" class="text-xs font-mono font-bold text-red-400">1.0x</span>
-                        </div>
-                        <input type="range" id="sliderZoom" value="1" min="1" max="6" step="0.1" class="w-full h-1.5 bg-slate-800 rounded appearance-none cursor-pointer">
-                        <div class="flex justify-between items-center pt-1">
-                            <button id="btnResetZoom" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold px-2 py-1 rounded border border-slate-700 transition">
-                                RESTABLECER CÁMARA
-                            </button>
-                            <span class="text-[10px] text-slate-500">Usa la rueda del mouse para zoom</span>
-                        </div>
-                    </div>
-
-                    <!-- Thickness & Opacity -->
-                    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-3">
-                        <div>
-                            <div class="flex justify-between text-[11px] font-bold text-slate-400 mb-1">
-                                <span>GROSOR DE LÍNEA</span>
-                                <span id="lblStroke" class="font-mono text-slate-200">4px</span>
-                            </div>
-                            <input type="range" id="sliderStroke" value="4" min="1" max="16" class="w-full h-1.5 bg-slate-800 rounded appearance-none cursor-pointer">
-                        </div>
-                        <div>
-                            <div class="flex justify-between text-[11px] font-bold text-slate-400 mb-1">
-                                <span>OPACIDAD</span>
-                                <span id="lblOpacity" class="font-mono text-slate-200">90%</span>
-                            </div>
-                            <input type="range" id="sliderOpacity" value="90" min="20" max="100" class="w-full h-1.5 bg-slate-800 rounded appearance-none cursor-pointer">
-                        </div>
-                    </div>
-
-                    <!-- Action Buttons -->
-                    <div class="grid grid-cols-2 gap-2">
-                        <button id="btnUndo" class="bg-slate-800 hover:bg-slate-700 text-slate-200 p-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5">
-                            <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path></svg>
-                            Deshacer Trazo
-                        </button>
-                        <button id="btnClear" class="bg-red-950/60 hover:bg-red-900 border border-red-800/80 text-red-200 p-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5">
-                            <svg class="w-4 h-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                            Limpiar Pantalla
-                        </button>
-                    </div>
-
-                    <!-- Export Snapshot Image -->
-                    <button id="btnSnapshot" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-2.5 px-4 rounded-xl text-xs font-bold font-tech tracking-wider uppercase transition shadow-lg flex items-center justify-center gap-2">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                        EXPORTAR CAPTURA VAR (PNG)
-                    </button>
-
-                </div>
-
-                <div id="tab-data" class="space-y-4 hidden">
-                    <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-3">
-                        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
-                            <span class="text-xs font-bold text-slate-300">ESTADO DE ARCHIVO</span>
-                            <span id="txtHbrStatus" class="text-[11px] font-mono text-yellow-400 font-bold">NINGUNO CARGADO</span>
-                        </div>
-
-                        <div class="space-y-2 text-xs font-mono">
-                            <div class="flex justify-between">
-                                <span class="text-slate-500">Nombre de Archivo:</span>
-                                <span id="infoFileName" class="text-slate-200 truncate max-w-[180px]">-</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-slate-500">Tamaño Descomprimido:</span>
-                                <span id="infoFileSize" class="text-slate-200">-</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-slate-500">Estadio / Mapa:</span>
-                                <span id="infoStadium" class="text-emerald-400 font-bold">Classic Pitch</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div>
-                        <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2 block">Jugadores Detectados en Replay</label>
-                        <div id="playerListContainer" class="bg-slate-950 rounded-xl border border-slate-800 p-2 max-h-48 overflow-y-auto space-y-1 text-xs">
-                            <div class="text-slate-500 p-2 text-center italic">Cargá un archivo .hbr2 para ver los jugadores del partido</div>
-                        </div>
-                    </div>
-                </div>
-
-                <div id="tab-incidents" class="space-y-4 hidden">
-                    <div class="flex gap-2">
-                        <input type="text" id="inputIncidentName" placeholder="Ej: Fuera de juego Gol 1" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-red-500">
-                        <button id="btnAddIncident" class="bg-red-600 hover:bg-red-500 text-white px-3 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                            MARCAR
-                        </button>
-                    </div>
-
-                    <div id="incidentList" class="space-y-2 max-h-72 overflow-y-auto pr-1">
-                        <div class="text-xs text-slate-500 text-center py-6 bg-slate-950/50 rounded-xl border border-slate-800">
-                            No hay incidentes marcados todavía.<br>Avanzá hasta la jugada dudosa y hacé clic en "MARCAR".
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-
-        </div>
-
-        <script>
-        const video = document.getElementById('sourceVideo');
-        const canvas = document.getElementById('varCanvas');
-        const ctx = canvas.getContext('2d');
-        const haxballIframe = document.getElementById('haxballIframe');
-        const fileInput = document.getElementById('fileInput');
-        const dropZone = document.getElementById('dropZone');
-        const btnBrowseFile = document.getElementById('btnBrowseFile');
-        const btnLoadHaxballEngine = document.getElementById('btnLoadHaxballEngine');
-        const iframeModeToggle = document.getElementById('iframeModeToggle');
-        const btnModeHaxball = document.getElementById('btnModeHaxball');
-        const btnModeVAR = document.getElementById('btnModeVAR');
-
-        // Badges
-        const badgeMode = document.getElementById('badgeMode');
-        const badgeFormat = document.getElementById('badgeFormat');
-        const badgeFps = document.getElementById('badgeFps');
-
-        // Transport Controls
-        const btnPlayPause = document.getElementById('btnPlayPause');
-        const iconPlay = document.getElementById('iconPlay');
-        const iconPause = document.getElementById('iconPause');
-        const btnFrameBack1 = document.getElementById('btnFrameBack1');
-        const btnFrameFwd1 = document.getElementById('btnFrameFwd1');
-        const btnFrameBack10 = document.getElementById('btnFrameBack10');
-        const btnFrameFwd10 = document.getElementById('btnFrameFwd10');
-        const txtFrameCount = document.getElementById('txtFrameCount');
-        const timelineScrubber = document.getElementById('timelineScrubber');
-        const txtTimeCurrent = document.getElementById('txtTimeCurrent');
-        const txtTimeTotal = document.getElementById('txtTimeTotal');
-        const speedBtns = document.querySelectorAll('.speed-btn');
-        const btnMute = document.getElementById('btnMute');
-        const iconVolOn = document.getElementById('iconVolOn');
-        const iconVolOff = document.getElementById('iconVolOff');
-
-        // Tool Elements
-        const toolBtns = document.querySelectorAll('.tool-btn');
-        const sliderZoom = document.getElementById('sliderZoom');
-        const lblZoom = document.getElementById('lblZoom');
-        const btnResetZoom = document.getElementById('btnResetZoom');
-        const sliderStroke = document.getElementById('sliderStroke');
-        const lblStroke = document.getElementById('lblStroke');
-        const sliderOpacity = document.getElementById('sliderOpacity');
-        const lblOpacity = document.getElementById('lblOpacity');
-        const btnUndo = document.getElementById('btnUndo');
-        const btnClear = document.getElementById('btnClear');
-        const btnSnapshot = document.getElementById('btnSnapshot');
-
-        // Modals & Tabs
-        const tabBtns = document.querySelectorAll('.tab-btn');
-        const tabTools = document.getElementById('tab-tools');
-        const tabData = document.getElementById('tab-data');
-        const tabIncidents = document.getElementById('tab-incidents');
-
-        // HBR & Incidents
-        const txtHbrStatus = document.getElementById('txtHbrStatus');
-        const infoFileName = document.getElementById('infoFileName');
-        const infoFileSize = document.getElementById('infoFileSize');
-        const playerListContainer = document.getElementById('playerListContainer');
-        const inputIncidentName = document.getElementById('inputIncidentName');
-        const btnAddIncident = document.getElementById('btnAddIncident');
-        const incidentList = document.getElementById('incidentList');
-        const bookmarkContainer = document.getElementById('bookmarkContainer');
-
-        // App Core State
-        let isHbrMode = false;
-        let currentTool = 'offside-red';
-        let strokeWidth = 4;
-        let strokeOpacity = 0.9;
-        let zoomLevel = 1.0;
-        let panX = 0, panY = 0;
-        let isPanning = false, panStartX = 0, panStartY = 0;
-        
-        // Drawings & Vectors
-        let drawings = [];
-        let isDrawing = false;
-        let drawStartPos = { x: 0, y: 0 };
-        let currentMousePos = { x: 0, y: 0 };
-        let freehandPoints = [];
-
-        // Incidents
-        let incidents = [];
-
-        function showToast(message, type = 'info') {
-            const container = document.getElementById('toastContainer');
-            const toast = document.createElement('div');
-            const bg = type === 'error' ? 'bg-red-900/90 border-red-700' : type === 'success' ? 'bg-emerald-900/90 border-emerald-700' : 'bg-slate-900/90 border-slate-700';
-            toast.className = `px-4 py-2.5 rounded-xl border ${bg} text-xs font-bold text-white shadow-2xl backdrop-blur transition-all duration-300 transform translate-y-2 pointer-events-auto flex items-center gap-2`;
-            toast.innerHTML = `<span>${message}</span>`;
-            container.appendChild(toast);
-            
-            setTimeout(() => { toast.classList.remove('translate-y-2'); }, 10);
-            setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-2');
-                setTimeout(() => toast.remove(), 300);
-            }, 3500);
-        }
-
-        // Haxball Mode Engine Integrations
-        btnLoadHaxballEngine.addEventListener('click', () => {
-            setupHbrMode();
-        });
-
-        btnModeHaxball.addEventListener('click', () => {
-            canvas.style.pointerEvents = 'none';
-            btnModeHaxball.classList.replace('text-slate-300', 'text-white');
-            btnModeHaxball.classList.replace('hover:bg-slate-800', 'bg-blue-600');
-            btnModeVAR.classList.replace('text-white', 'text-slate-300');
-            btnModeVAR.classList.replace('bg-red-600', 'hover:bg-slate-800');
-            showToast("Modo Juego: Ahora podés interactuar con Haxball.", "info");
-        });
-
-        btnModeVAR.addEventListener('click', () => {
-            canvas.style.pointerEvents = 'auto';
-            btnModeVAR.classList.replace('text-slate-300', 'text-white');
-            btnModeVAR.classList.replace('hover:bg-slate-800', 'bg-red-600');
-            btnModeHaxball.classList.replace('text-white', 'text-slate-300');
-            btnModeHaxball.classList.replace('bg-blue-600', 'hover:bg-slate-800');
-            showToast("Modo VAR: Ahora dibujas sobre la pantalla.", "info");
-        });
-
-        function setupHbrMode() {
-            isHbrMode = true;
-            canvas.width = 1920;
-            canvas.height = 1080;
-            
-            haxballIframe.src = "https://www.haxball.com/replay";
-            haxballIframe.classList.remove('hidden');
-            iframeModeToggle.classList.remove('hidden');
-
-            badgeMode.textContent = "MOTOR HAXBALL";
-            badgeMode.className = "text-emerald-400 font-bold";
-            badgeFormat.textContent = "NATIVO HBR2";
-            
-            txtHbrStatus.textContent = "MOTOR ACTIVO";
-            txtHbrStatus.className = "text-[11px] font-mono text-emerald-400 font-bold";
-            infoFileName.textContent = "Cargá el archivo en el iframe";
-            infoFileSize.textContent = "N/A";
-            
-            // Disable local timeline (managed by Haxball now)
-            enableControls(false);
-            dropZone.classList.add('hidden');
-            
-            // Set default interaction to Haxball so they can upload the file
-            btnModeHaxball.click();
-
-            if (!window.isRenderingFrame) {
-                window.isRenderingFrame = true;
-                renderFrame();
-            }
-        }
-
-        function setupVideoMode() {
-            isHbrMode = false;
-            haxballIframe.classList.add('hidden');
-            iframeModeToggle.classList.add('hidden');
-            canvas.style.pointerEvents = 'auto'; // Videos always draw mode
-
-            badgeMode.textContent = "VIDEO MP4/WEBM";
-            badgeMode.className = "text-blue-400 font-bold";
-            badgeFormat.textContent = video.src.split('.').pop().toUpperCase().slice(0, 4);
-
-            dropZone.classList.add('hidden');
-            enableControls(true);
-        }
-
-        function enableControls(enable) {
-            btnPlayPause.disabled = !enable;
-            btnFrameBack1.disabled = !enable;
-            btnFrameFwd1.disabled = !enable;
-            btnFrameBack10.disabled = !enable;
-            btnFrameFwd10.disabled = !enable;
-            timelineScrubber.disabled = !enable;
-        }
-
-        btnBrowseFile.addEventListener('click', () => fileInput.click());
-
-        fileInput.addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            processFile(file);
-        });
-
-        // Drag & Drop
-        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('border-red-500'); });
-        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-red-500'));
-        dropZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropZone.classList.remove('border-red-500');
-            if (e.dataTransfer.files.length > 0) {
-                processFile(e.dataTransfer.files[0]);
-            }
-        });
-
-        function processFile(file) {
-            const name = file.name.toLowerCase();
-            if (name.endsWith('.hbr2') || name.endsWith('.hbr')) {
-                showToast("Para .hbr2 haz clic en 'ABRIR MOTOR HAXBALL REAL' y cargalo allí", "error");
-            } else {
-                const url = URL.createObjectURL(file);
-                video.src = url;
-                video.load();
-                setupVideoMode();
-            }
-        }
-
-        video.addEventListener('loadedmetadata', () => {
-            if (!isHbrMode) {
-                canvas.width = video.videoWidth || 1920;
-                canvas.height = video.videoHeight || 1080;
-                timelineScrubber.max = video.duration;
-                txtTimeTotal.textContent = formatTime(video.duration);
-                if (!window.isRenderingFrame) {
-                    window.isRenderingFrame = true;
-                    renderFrame();
-                }
-            }
-        });
-
-        function formatTime(sec) {
-            if (isNaN(sec)) return "00:00.00";
-            const m = Math.floor(sec / 60).toString().padStart(2, '0');
-            const s = Math.floor(sec % 60).toString().padStart(2, '0');
-            const ms = Math.floor((sec % 1) * 100).toString().padStart(2, '0');
-            return `${m}:${s}.${ms}`;
-        }
-
-        function renderFrame() {
-            ctx.save();
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            // Apply Zoom & Pan Transform
-            ctx.translate(canvas.width / 2 + panX, canvas.height / 2 + panY);
-            ctx.scale(zoomLevel, zoomLevel);
-            ctx.translate(-canvas.width / 2, -canvas.height / 2);
-
-            // If in video mode, draw the video onto canvas.
-            // If in Hbr mode, iframe handles rendering, we just draw VAR on top.
-            if (!isHbrMode && video.videoWidth > 0) {
-                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            }
-
-            // Render all VAR drawings
-            drawings.forEach(shape => drawShape(shape));
-
-            // Render active shape being drawn right now
-            if (isDrawing) {
-                drawShape({
-                    tool: currentTool,
-                    startX: drawStartPos.x, startY: drawStartPos.y,
-                    endX: currentMousePos.x, endY: currentMousePos.y,
-                    points: freehandPoints,
-                    strokeWidth: strokeWidth,
-                    opacity: strokeOpacity
-                });
-            }
-
-            ctx.restore();
-
-            // Update Timeline UI
-            if (!isHbrMode) {
-                const frameNum = Math.floor(video.currentTime * 60);
-                txtFrameCount.textContent = `FRAME ${frameNum}`;
-                txtTimeCurrent.textContent = formatTime(video.currentTime);
-                if (!video.paused) {
-                    timelineScrubber.value = video.currentTime;
-                }
-            } else {
-                txtFrameCount.textContent = `NATIVO`;
-                txtTimeCurrent.textContent = `--:--`;
-            }
-
-            requestAnimationFrame(renderFrame);
-        }
-
-        function drawShape(s) {
-            ctx.save();
-            ctx.globalAlpha = s.opacity;
-            ctx.lineWidth = s.strokeWidth;
-            ctx.lineCap = 'round';
-
-            if (s.tool === 'offside-red') {
-                ctx.strokeStyle = '#ef4444';
-                // Vertical Offside Line across full pitch height
-                ctx.beginPath();
-                ctx.setLineDash([8, 6]);
-                ctx.moveTo(s.startX, 0);
-                ctx.lineTo(s.startX, canvas.height);
-                ctx.stroke();
-
-                // Base connection line
-                ctx.setLineDash([]);
-                ctx.beginPath();
-                ctx.moveTo(s.startX, s.startY);
-                ctx.lineTo(s.endX, s.endY);
-                ctx.stroke();
-
-            } else if (s.tool === 'def-blue') {
-                ctx.strokeStyle = '#3b82f6';
-                ctx.beginPath();
-                ctx.setLineDash([8, 6]);
-                ctx.moveTo(s.startX, 0);
-                ctx.lineTo(s.startX, canvas.height);
-                ctx.stroke();
-
-                ctx.setLineDash([]);
-                ctx.beginPath();
-                ctx.moveTo(s.startX, s.startY);
-                ctx.lineTo(s.endX, s.endY);
-                ctx.stroke();
-
-            } else if (s.tool === 'glt-yellow') {
-                // Goal Line Tech Projection
-                ctx.strokeStyle = '#facc15';
-                ctx.beginPath();
-                ctx.moveTo(s.startX, s.startY);
-                ctx.lineTo(s.startX, s.endY);
-                ctx.stroke();
-
-                // Check Goal vs No Goal based on line position
-                const isGoal = s.startX > 1650 || s.startX < 270;
-                document.getElementById('gltBanner').classList.remove('hidden');
-                document.getElementById('gltStatus').textContent = isGoal ? "GOAL!" : "NO GOAL";
-                document.getElementById('gltStatus').className = `font-tech font-black text-2xl px-6 py-2 rounded-xl border-4 shadow-2xl uppercase tracking-widest ${isGoal ? 'bg-emerald-600 border-emerald-300 text-white' : 'bg-red-600 border-red-300 text-white'}`;
-
-            } else if (s.tool === 'spotlight') {
-                // Highlight Circle
-                const radius = Math.hypot(s.endX - s.startX, s.endY - s.startY);
-                ctx.beginPath();
-                ctx.arc(s.startX, s.startY, Math.max(radius, 20), 0, Math.PI * 2);
-                ctx.strokeStyle = '#f59e0b';
-                ctx.fillStyle = 'rgba(245, 158, 11, 0.15)';
-                ctx.fill();
-                ctx.stroke();
-
-            } else if (s.tool === 'arrow') {
-                ctx.strokeStyle = '#10b981';
-                ctx.fillStyle = '#10b981';
-                const angle = Math.atan2(s.endY - s.startY, s.endX - s.startX);
-                const headlen = 16;
-                ctx.beginPath();
-                ctx.moveTo(s.startX, s.startY);
-                ctx.lineTo(s.endX, s.endY);
-                ctx.stroke();
-
-                ctx.beginPath();
-                ctx.moveTo(s.endX, s.endY);
-                ctx.lineTo(s.endX - headlen * Math.cos(angle - Math.PI / 6), s.endY - headlen * Math.sin(angle - Math.PI / 6));
-                ctx.lineTo(s.endX - headlen * Math.cos(angle + Math.PI / 6), s.endY - headlen * Math.sin(angle + Math.PI / 6));
-                ctx.fill();
-
-            } else if (s.tool === 'pencil') {
-                ctx.strokeStyle = '#c084fc';
-                if (s.points && s.points.length > 0) {
-                    ctx.beginPath();
-                    ctx.moveTo(s.points[0].x, s.points[0].y);
-                    s.points.forEach(p => ctx.lineTo(p.x, p.y));
-                    ctx.stroke();
-                }
-            }
-            ctx.restore();
-        }
-
-        function getCanvasCoords(e) {
-            const rect = canvas.getBoundingClientRect();
-            const scaleX = canvas.width / rect.width;
-            const scaleY = canvas.height / rect.height;
-            
-            const rawX = (e.clientX - rect.left) * scaleX;
-            const rawY = (e.clientY - rect.top) * scaleY;
-
-            // Apply inverse zoom/pan transformation
-            const centerX = canvas.width / 2;
-            const centerY = canvas.height / 2;
-
-            const x = (rawX - centerX - panX) / zoomLevel + centerX;
-            const y = (rawY - centerY - panY) / zoomLevel + centerY;
-
-            return { x, y };
-        }
-
-        canvas.addEventListener('mousedown', (e) => {
-            if (currentTool === 'pan') {
-                isPanning = true;
-                panStartX = e.clientX - panX;
-                panStartY = e.clientY - panY;
-                return;
-            }
-            isDrawing = true;
-            drawStartPos = getCanvasCoords(e);
-            currentMousePos = getCanvasCoords(e);
-            freehandPoints = [{ x: drawStartPos.x, y: drawStartPos.y }];
-        });
-
-        canvas.addEventListener('mousemove', (e) => {
-            if (isPanning) {
-                panX = e.clientX - panStartX;
-                panY = e.clientY - panStartY;
-                return;
-            }
-            if (!isDrawing) return;
-            currentMousePos = getCanvasCoords(e);
-            if (currentTool === 'pencil') {
-                freehandPoints.push({ x: currentMousePos.x, y: currentMousePos.y });
-            }
-        });
-
-        canvas.addEventListener('mouseup', () => {
-            if (isPanning) { isPanning = false; return; }
-            if (!isDrawing) return;
-            isDrawing = false;
-            drawings.push({
-                tool: currentTool,
-                startX: drawStartPos.x, startY: drawStartPos.y,
-                endX: currentMousePos.x, endY: currentMousePos.y,
-                points: [...freehandPoints],
-                strokeWidth: strokeWidth,
-                opacity: strokeOpacity
-            });
-            freehandPoints = [];
-        });
-
-        // Mouse Wheel Zooming
-        canvas.addEventListener('wheel', (e) => {
-            e.preventDefault();
-            const delta = e.deltaY < 0 ? 0.2 : -0.2;
-            zoomLevel = Math.max(1.0, Math.min(6.0, zoomLevel + delta));
-            sliderZoom.value = zoomLevel;
-            lblZoom.textContent = zoomLevel.toFixed(1) + 'x';
-        }, { passive: false });
-
-        function togglePlayIcon(playing) {
-            if (playing) {
-                iconPlay.classList.add('hidden');
-                iconPause.classList.remove('hidden');
-            } else {
-                iconPause.classList.add('hidden');
-                iconPlay.classList.remove('hidden');
-            }
-        }
-
-        btnPlayPause.addEventListener('click', () => {
-            if (isHbrMode) {
-                isPlayingHbr = !isPlayingHbr;
-                togglePlayIcon(isPlayingHbr);
-            } else {
-                if (video.paused) {
-                    video.play();
-                    togglePlayIcon(true);
-                } else {
-                    video.pause();
-                    togglePlayIcon(false);
-                }
-            }
-        });
-
-        const frameDuration = 1 / 60; // 60fps standard
-
-        btnFrameBack1.addEventListener('click', () => stepFrame(-1));
-        btnFrameFwd1.addEventListener('click', () => stepFrame(1));
-        btnFrameBack10.addEventListener('click', () => stepFrame(-10));
-        btnFrameFwd10.addEventListener('click', () => stepFrame(10));
-
-        function stepFrame(count) {
-            if (isHbrMode) {
-                isPlayingHbr = false;
-                togglePlayIcon(false);
-                hbrTime = Math.max(0, Math.min(hbrDuration, hbrTime + count * frameDuration));
-            } else {
-                video.pause();
-                togglePlayIcon(false);
-                video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + count * frameDuration));
-            }
-        }
-
-        timelineScrubber.addEventListener('input', (e) => {
-            const val = parseFloat(e.target.value);
-            if (isHbrMode) {
-                hbrTime = val;
-            } else {
-                video.currentTime = val;
-            }
-        });
-
-        // Speed Buttons
-        speedBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                speedBtns.forEach(b => {
-                    b.classList.remove('bg-red-600', 'text-white', 'font-bold');
-                    b.classList.add('text-slate-400');
-                });
-                btn.classList.add('bg-red-600', 'text-white', 'font-bold');
-                btn.classList.remove('text-slate-400');
-                video.playbackRate = parseFloat(btn.dataset.speed);
-            });
-        });
-
-        btnMute.addEventListener('click', () => {
-            video.muted = !video.muted;
-            iconVolOn.classList.toggle('hidden', video.muted);
-            iconVolOff.classList.toggle('hidden', !video.muted);
-        });
-
-        toolBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                toolBtns.forEach(b => {
-                    b.classList.remove('active', 'border-2', 'border-red-500', 'bg-red-950/40');
-                    b.classList.add('border-slate-700');
-                });
-                currentTool = btn.dataset.tool;
-                btn.classList.add('active', 'border-2', 'border-red-500', 'bg-red-950/40');
-                btn.classList.remove('border-slate-700');
-
-                // Watermark tag update
-                const watermark = document.getElementById('decisionWatermark');
-                const tag = document.getElementById('decisionTag');
-                watermark.classList.remove('hidden');
-                
-                if (currentTool === 'offside-red') tag.textContent = "REVISIÓN DE OFFSIDE (ATAQUE)";
-                else if (currentTool === 'def-blue') tag.textContent = "LÍNEA DEFENSIVA (DEFENSA)";
-                else if (currentTool === 'glt-yellow') tag.textContent = "TECNOLOGÍA DE LÍNEA DE GOL (GLT)";
-                else if (currentTool === 'spotlight') tag.textContent = "SEGUIMIENTO DE JUGADOR";
-                else watermark.classList.add('hidden');
-            });
-        });
-
-        sliderZoom.addEventListener('input', (e) => {
-            zoomLevel = parseFloat(e.target.value);
-            lblZoom.textContent = zoomLevel.toFixed(1) + 'x';
-        });
-
-        btnResetZoom.addEventListener('click', () => {
-            zoomLevel = 1.0;
-            panX = 0; panY = 0;
-            sliderZoom.value = 1.0;
-            lblZoom.textContent = '1.0x';
-        });
-
-        sliderStroke.addEventListener('input', (e) => {
-            strokeWidth = parseInt(e.target.value);
-            lblStroke.textContent = strokeWidth + 'px';
-        });
-
-        sliderOpacity.addEventListener('input', (e) => {
-            strokeOpacity = parseInt(e.target.value) / 100;
-            lblOpacity.textContent = e.target.value + '%';
-        });
-
-        btnUndo.addEventListener('click', () => { drawings.pop(); });
-        btnClear.addEventListener('click', () => { 
-            drawings = []; 
-            document.getElementById('gltBanner').classList.add('hidden');
-            showToast("Trazos limpiados.", "info");
-        });
-
-        btnSnapshot.addEventListener('click', () => {
-            const link = document.createElement('a');
-            link.download = `HaxVAR_Analysis_${Date.now()}.png`;
-            link.href = canvas.toDataURL('image/png');
-            link.click();
-            showToast("Captura de análisis VAR exportada en formato PNG.", "success");
-        });
-
-        tabBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                tabBtns.forEach(b => {
-                    b.classList.remove('text-red-500', 'border-b-2', 'border-red-500');
-                    b.classList.add('text-slate-400');
-                });
-                btn.classList.add('text-red-500', 'border-b-2', 'border-red-500');
-                btn.classList.remove('text-slate-400');
-
-                const target = btn.dataset.tab;
-                tabTools.classList.toggle('hidden', target !== 'tools');
-                tabData.classList.toggle('hidden', target !== 'data');
-                tabIncidents.classList.toggle('hidden', target !== 'incidents');
-            });
-        });
-
-        btnAddIncident.addEventListener('click', () => {
-            const title = inputIncidentName.value.trim() || `Incidente #${incidents.length + 1}`;
-            const timeVal = isHbrMode ? hbrTime : video.currentTime;
-            const inc = { id: Date.now(), title, time: timeVal };
-            incidents.push(inc);
-            inputIncidentName.value = '';
-            renderIncidents();
-            showToast(`Marca grabada en ${formatTime(timeVal)}`, "success");
-        });
-
-        function renderIncidents() {
-            if (incidents.length === 0) return;
-            incidentList.innerHTML = incidents.map(inc => `
-                <div class="flex items-center justify-between p-2.5 bg-slate-950 border border-slate-800 rounded-xl hover:border-red-500/50 transition cursor-pointer" onclick="jumpToIncident(${inc.time})">
-                    <div class="flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-red-500"></span>
-                        <span class="text-xs font-bold text-slate-200">${inc.title}</span>
-                    </div>
-                    <span class="text-xs font-mono font-bold text-red-400">${formatTime(inc.time)}</span>
-                </div>
-            `).join('');
-        }
-
-        window.jumpToIncident = function(timeVal) {
-            if (isHbrMode) {
-                hbrTime = timeVal;
-            } else {
-                video.currentTime = timeVal;
-            }
-            showToast(`Saltando a incidente: ${formatTime(timeVal)}`, "info");
+<body class="bg-slate-950 text-slate-100">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        // --- ICONOS SVG ---
+        const Icon = ({ path, size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <path d={path}/>
+            </svg>
+        );
+        const ICONS = {
+            Settings: "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+            Eye: "M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+            EyeOff: "M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22",
+            Plus: "M12 5v14 M5 12h14",
+            Minus: "M5 12h14",
+            Play: "M5 3l14 9-14 9V3z",
+            Square: "M3 3h18v18H3z",
+            RotateCcw: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5",
+            Monitor: "M2 3h20v14H2z M12 17v4 M8 21h8",
+            Copy: "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2 M14 2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z",
+            Upload: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M17 8l-5-5-5 5 M12 3v12",
+            Wifi: "M5 12.55a11 11 0 0 1 14.08 0 M1.42 9a16 16 0 0 1 21.16 0 M8.53 16.11a6 6 0 0 1 6.95 0 M12 20h.01",
+            Edit: "M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"
         };
 
-        window.addEventListener('keydown', (e) => {
-            if (e.target.tagName === 'INPUT') return;
-
-            if (e.code === 'Space') {
-                e.preventDefault();
-                btnPlayPause.click();
-            } else if (e.code === 'ArrowLeft') {
-                e.preventDefault();
-                stepFrame(-1);
-            } else if (e.code === 'ArrowRight') {
-                e.preventDefault();
-                stepFrame(1);
-            } else if (e.code === 'KeyC') {
-                btnClear.click();
-            } else if (e.code === 'KeyZ') {
-                document.querySelector('[data-tool="pan"]').click();
-            } else if (e.code === 'KeyS') {
-                btnSnapshot.click();
+        const DEFAULT_STATE = {
+            homeName: 'BOC',
+            homeScore: 0,
+            homeColor: '#004488',
+            awayName: 'RIV',
+            awayScore: 0,
+            awayColor: '#EE0000',
+            timeSeconds: 0,
+            isTimeRunning: false,
+            theme: 'champions',
+            customImage: null,
+            customImageWidth: 800,
+            customImageHeight: 160,
+            showScoreboard: true,
+            customScale: 1,
+            // Nuevo sistema avanzado para custom
+            customElements: {
+                homeName: { x: 50, y: 50, size: 36, color: '#FFFFFF' },
+                homeScore: { x: 220, y: 45, size: 48, color: '#FFFFFF' },
+                time: { x: 340, y: 50, size: 30, color: '#FFD700' },
+                awayScore: { x: 480, y: 45, size: 48, color: '#FFFFFF' },
+                awayName: { x: 570, y: 50, size: 36, color: '#FFFFFF' },
             }
-        });
+        };
 
-        // Initialize default view
-        canvas.width = 1920;
-        canvas.height = 1080;
+        // --- FUNCIONES AUXILIARES ---
+        const formatTime = (totalSeconds) => {
+            const m = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
+            const s = (totalSeconds % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        };
+
+        function DraggableItem({ isEditMode, position, onPosChange, children }) {
+            const [localPos, setLocalPos] = useState(position);
+            const isDragging = useRef(false);
+
+            useEffect(() => {
+                if (!isDragging.current) setLocalPos(position);
+            }, [position]);
+
+            const handlePointerDown = (e) => {
+                if (!isEditMode) return;
+                e.preventDefault();
+                e.stopPropagation();
+                isDragging.current = true;
+                
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const startPosX = localPos.x;
+                const startPosY = localPos.y;
+
+                const onPointerMove = (moveEv) => {
+                    setLocalPos({
+                        x: startPosX + (moveEv.clientX - startX),
+                        y: startPosY + (moveEv.clientY - startY)
+                    });
+                };
+
+                const onPointerUp = (upEv) => {
+                    isDragging.current = false;
+                    window.removeEventListener('pointermove', onPointerMove);
+                    window.removeEventListener('pointerup', onPointerUp);
+                    onPosChange({
+                        x: startPosX + (upEv.clientX - startX),
+                        y: startPosY + (upEv.clientY - startY)
+                    });
+                };
+
+                window.addEventListener('pointermove', onPointerMove);
+                window.addEventListener('pointerup', onPointerUp);
+            };
+
+            return (
+                <div
+                    style={{
+                        position: 'absolute',
+                        left: `${localPos.x}px`,
+                        top: `${localPos.y}px`,
+                        cursor: isEditMode ? 'grab' : 'default',
+                        userSelect: 'none',
+                        border: isEditMode ? '1px dashed rgba(255,255,255,0.7)' : 'none',
+                        padding: isEditMode ? '2px' : '0',
+                        borderRadius: '4px',
+                        backgroundColor: isEditMode ? 'rgba(0,0,0,0.3)' : 'transparent',
+                        zIndex: 50
+                    }}
+                    onPointerDown={handlePointerDown}
+                >
+                    {children}
+                </div>
+            );
+        }
+
+        function ScoreboardRenderer({ state, isEditMode, updateCustomElement }) {
+            const { homeName, homeScore, homeColor, awayName, awayScore, awayColor, theme, customImage, timeSeconds, customElements, customScale } = state;
+            const timeFormatted = formatTime(timeSeconds);
+
+            const [homeGoal, setHomeGoal] = useState(false);
+            const [awayGoal, setAwayGoal] = useState(false);
+            const prevHome = useRef(homeScore);
+            const prevAway = useRef(awayScore);
+
+            // Detectar goles para animación
+            useEffect(() => {
+                if (homeScore > prevHome.current) {
+                    setHomeGoal(true);
+                    setTimeout(() => setHomeGoal(false), 2500);
+                }
+                prevHome.current = homeScore;
+            }, [homeScore]);
+
+            useEffect(() => {
+                if (awayScore > prevAway.current) {
+                    setAwayGoal(true);
+                    setTimeout(() => setAwayGoal(false), 2500);
+                }
+                prevAway.current = awayScore;
+            }, [awayScore]);
+
+            if (theme === 'premier') {
+                return (
+                    <div className="flex items-stretch text-white font-sans text-xl shadow-2xl rounded-sm overflow-hidden border border-slate-700/50 transform scale-125 origin-top">
+                        <div className="bg-[#38003C] px-4 py-2 font-black border-r border-[#00FF85] flex items-center tracking-wider text-emerald-400">
+                            {timeFormatted}
+                        </div>
+                        <div className="bg-white text-[#38003C] px-5 py-2 font-black w-32 text-center relative overflow-hidden flex items-center justify-center uppercase">
+                            <div className="absolute left-0 top-0 bottom-0 w-2.5" style={{ backgroundColor: homeColor }}></div>
+                            {homeName}
+                        </div>
+                        <div className="bg-[#38003C] text-[#00FF85] px-4 py-2 font-black text-3xl w-14 text-center flex items-center justify-center relative">
+                            {homeGoal && <span className="absolute -top-6 text-xs bg-[#00FF85] text-[#38003C] px-2 py-0.5 rounded animate-goal">GOL</span>}
+                            {homeScore}
+                        </div>
+                        <div className="bg-[#38003C] text-[#00FF85] px-4 py-2 font-black text-3xl w-14 text-center flex items-center justify-center border-l border-[#00FF85]/20 relative">
+                            {awayGoal && <span className="absolute -top-6 text-xs bg-[#00FF85] text-[#38003C] px-2 py-0.5 rounded animate-goal">GOL</span>}
+                            {awayScore}
+                        </div>
+                        <div className="bg-white text-[#38003C] px-5 py-2 font-black w-32 text-center relative overflow-hidden flex items-center justify-center uppercase">
+                            <div className="absolute right-0 top-0 bottom-0 w-2.5" style={{ backgroundColor: awayColor }}></div>
+                            {awayName}
+                        </div>
+                    </div>
+                );
+            }
+
+            if (theme === 'champions') {
+                return (
+                    <div className="flex flex-col items-center drop-shadow-2xl transform scale-125 origin-top">
+                        <div className="flex items-stretch bg-gradient-to-b from-[#001432] to-[#000816] text-white rounded-t-xl overflow-hidden border border-[#A0A0A0]/30 shadow-lg">
+                            <div className="flex items-center justify-center px-6 py-3 w-32 text-center font-serif text-xl tracking-widest font-black uppercase" style={{ backgroundColor: homeColor }}>
+                                <span className="drop-shadow-md">{homeName}</span>
+                            </div>
+                            <div className="bg-[#001432] px-8 py-2 flex items-center justify-center gap-3 text-4xl font-black font-sans text-[#E0E0E0] border-x border-slate-700/50">
+                                <span className={homeGoal ? 'text-amber-400 scale-125 transition-transform' : ''}>{homeScore}</span>
+                                <span className="text-xl text-slate-500 font-normal pb-1">-</span>
+                                <span className={awayGoal ? 'text-amber-400 scale-125 transition-transform' : ''}>{awayScore}</span>
+                            </div>
+                            <div className="flex items-center justify-center px-6 py-3 w-32 text-center font-serif text-xl tracking-widest font-black uppercase" style={{ backgroundColor: awayColor }}>
+                                <span className="drop-shadow-md">{awayName}</span>
+                            </div>
+                        </div>
+                        <div className="bg-[#001432] w-full text-center py-1.5 rounded-b-xl border-t-0 border border-[#A0A0A0]/30 text-amber-300 font-mono text-sm tracking-widest font-bold">
+                            {timeFormatted}
+                        </div>
+                    </div>
+                );
+            }
+
+            if (theme === 'libertadores') {
+                return (
+                    <div className="flex items-stretch bg-neutral-950 text-white font-sans uppercase font-bold border-b-4 border-[#D4AF37] shadow-2xl rounded-sm overflow-hidden transform scale-125 origin-top">
+                        <div className="bg-neutral-900 px-5 py-3 text-[#D4AF37] min-w-[90px] text-center border-r border-neutral-800 tracking-wider flex items-center justify-center font-mono text-lg">
+                            {timeFormatted}
+                        </div>
+                        <div className="flex items-center px-5 py-3 w-36 border-r border-neutral-800 justify-end" style={{ background: `linear-gradient(90deg, transparent, ${homeColor}90)`}}>
+                            <span className="drop-shadow-md font-black tracking-wider text-2xl">{homeName}</span>
+                        </div>
+                        <div className={`bg-neutral-900 px-5 py-3 text-3xl w-14 text-center font-mono font-black flex items-center justify-center ${homeGoal ? 'text-[#D4AF37]' : 'text-white'}`}>
+                            {homeScore}
+                        </div>
+                        <div className="bg-[#D4AF37] w-[2px]"></div>
+                        <div className={`bg-neutral-900 px-5 py-3 text-3xl w-14 text-center font-mono font-black flex items-center justify-center ${awayGoal ? 'text-[#D4AF37]' : 'text-white'}`}>
+                            {awayScore}
+                        </div>
+                        <div className="flex items-center px-5 py-3 w-36 border-l border-neutral-800 justify-start" style={{ background: `linear-gradient(-90deg, transparent, ${awayColor}90)`}}>
+                            <span className="drop-shadow-md font-black tracking-wider text-2xl">{awayName}</span>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (theme === 'sudamericana') {
+                return (
+                    <div className="flex items-center text-white font-sans shadow-2xl transform -skew-x-12 scale-125 origin-top">
+                        <div className="bg-gradient-to-r from-blue-950 to-blue-900 px-8 py-3 border-r border-blue-400/30 flex gap-5 items-center shadow-[inset_0_0_10px_rgba(0,0,0,0.5)]">
+                            <span className="font-black text-2xl skew-x-12 tracking-wider uppercase" style={{ textShadow: `0 0 10px ${homeColor}` }}>{homeName}</span>
+                            <span className="text-4xl font-black skew-x-12 font-mono text-amber-300">{homeScore}</span>
+                        </div>
+                        <div className="bg-gradient-to-r from-blue-900 to-blue-950 px-8 py-3 flex gap-5 items-center shadow-[inset_0_0_10px_rgba(0,0,0,0.5)]">
+                            <span className="text-4xl font-black skew-x-12 font-mono text-amber-300">{awayScore}</span>
+                            <span className="font-black text-2xl skew-x-12 tracking-wider uppercase" style={{ textShadow: `0 0 10px ${awayColor}` }}>{awayName}</span>
+                        </div>
+                        <div className="bg-slate-200 text-slate-900 px-5 py-3 font-black font-mono shadow-inner border-l-4 border-slate-400">
+                            <span className="block skew-x-12 text-lg">{timeFormatted}</span>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (theme === 'custom' && customImage) {
+                // Generamos estilo de sombra de texto para que resalte
+                const shadow = '2px 2px 4px rgba(0,0,0,0.9), -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000';
+                
+                return (
+                    <div 
+                        className="relative shadow-2xl rounded-xl origin-top"
+                        style={{ 
+                            backgroundImage: `url(${customImage})`, 
+                            backgroundSize: '100% 100%',
+                            backgroundRepeat: 'no-repeat',
+                            width: `${state.customImageWidth}px`, 
+                            height: `${state.customImageHeight}px`,
+                            transform: `scale(${customScale})`,
+                        }}
+                    >
+                        <DraggableItem isEditMode={isEditMode} position={{x: customElements.homeName.x, y: customElements.homeName.y}} onPosChange={(p) => updateCustomElement('homeName', p)}>
+                            <span className="font-black tracking-widest uppercase" style={{ fontSize: `${customElements.homeName.size}px`, color: customElements.homeName.color, textShadow: shadow }}>{homeName}</span>
+                        </DraggableItem>
+
+                        <DraggableItem isEditMode={isEditMode} position={{x: customElements.homeScore.x, y: customElements.homeScore.y}} onPosChange={(p) => updateCustomElement('homeScore', p)}>
+                            <span className="font-black font-mono" style={{ fontSize: `${customElements.homeScore.size}px`, color: customElements.homeScore.color, textShadow: shadow }}>{homeScore}</span>
+                        </DraggableItem>
+
+                        <DraggableItem isEditMode={isEditMode} position={{x: customElements.time.x, y: customElements.time.y}} onPosChange={(p) => updateCustomElement('time', p)}>
+                            <span className="font-mono font-black" style={{ fontSize: `${customElements.time.size}px`, color: customElements.time.color, textShadow: shadow }}>{timeFormatted}</span>
+                        </DraggableItem>
+
+                        <DraggableItem isEditMode={isEditMode} position={{x: customElements.awayScore.x, y: customElements.awayScore.y}} onPosChange={(p) => updateCustomElement('awayScore', p)}>
+                            <span className="font-black font-mono" style={{ fontSize: `${customElements.awayScore.size}px`, color: customElements.awayScore.color, textShadow: shadow }}>{awayScore}</span>
+                        </DraggableItem>
+
+                        <DraggableItem isEditMode={isEditMode} position={{x: customElements.awayName.x, y: customElements.awayName.y}} onPosChange={(p) => updateCustomElement('awayName', p)}>
+                            <span className="font-black tracking-widest uppercase" style={{ fontSize: `${customElements.awayName.size}px`, color: customElements.awayName.color, textShadow: shadow }}>{awayName}</span>
+                        </DraggableItem>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="bg-slate-900 border border-slate-700 text-slate-300 p-6 rounded-xl text-center font-bold text-xl">
+                    Elegí un estilo o subí tu imagen para empezar, capo.
+                </div>
+            );
+        }
+
+        function App() {
+            const [isObsView, setIsObsView] = useState(false);
+            
+            // Estado global
+            const [state, setState] = useState(DEFAULT_STATE);
+            
+            // SOLUCION BUG DE GOLES Y TIEMPO: Usar un ref como la fuente única de verdad
+            const stateRef = useRef(state); 
+            
+            // WebRTC states
+            const [peerId, setPeerId] = useState(null);
+            const [connections, setConnections] = useState([]);
+            const [connectionStatus, setConnectionStatus] = useState('Desconectado');
+            const peerInstance = useRef(null);
+            const timerRef = useRef(null);
+
+            // Mantener stateRef actualizado en todo momento
+            useEffect(() => {
+                stateRef.current = state;
+            }, [state]);
+
+            useEffect(() => {
+                const params = new URLSearchParams(window.location.search);
+                const obsMode = params.get('obs') === 'true';
+                const host = params.get('hostId');
+                
+                if (obsMode) {
+                    setIsObsView(true);
+                    document.body.style.backgroundColor = 'transparent';
+                }
+
+                // INICIAR PEERJS (Conexión P2P)
+                const peer = new Peer();
+                peerInstance.current = peer;
+
+                if (obsMode && host) {
+                    // MODO OBS (CLIENTE)
+                    setConnectionStatus('Conectando a Panel...');
+                    peer.on('open', () => {
+                        const conn = peer.connect(host);
+                        conn.on('open', () => setConnectionStatus('Conectado al Panel'));
+                        conn.on('data', (data) => {
+                            if (data.type === 'STATE_UPDATE') {
+                                setState(data.payload);
+                            }
+                        });
+                        conn.on('close', () => setConnectionStatus('Desconectado'));
+                        conn.on('error', () => setConnectionStatus('Error de conexión'));
+                    });
+                } else if (!obsMode) {
+                    // MODO PANEL DE CONTROL (HOST)
+                    peer.on('open', (id) => {
+                        setPeerId(id);
+                        setConnectionStatus('Esperando OBS...');
+                    });
+
+                    peer.on('connection', (conn) => {
+                        setConnections(prev => [...prev, conn]);
+                        setConnectionStatus('OBS Conectado ✅');
+                        
+                        // Mandar el estado inicial al que se conecta
+                        conn.on('open', () => {
+                            conn.send({ type: 'STATE_UPDATE', payload: stateRef.current });
+                        });
+                        
+                        conn.on('close', () => {
+                            setConnections(prev => {
+                                const newConns = prev.filter(c => c.peer !== conn.peer);
+                                if (newConns.length === 0) setConnectionStatus('Esperando OBS...');
+                                return newConns;
+                            });
+                        });
+                    });
+                }
+
+                return () => {
+                    if (peerInstance.current) peerInstance.current.destroy();
+                };
+            }, []);
+
+            // PANEL: Cronómetro
+            useEffect(() => {
+                if (isObsView) return; 
+                
+                if (state.isTimeRunning) {
+                    timerRef.current = setInterval(() => {
+                        // Usamos stateRef para no pisar si hay clicks de goles
+                        updateState('timeSeconds', stateRef.current.timeSeconds + 1);
+                    }, 1000);
+                } else {
+                    clearInterval(timerRef.current);
+                }
+                return () => clearInterval(timerRef.current);
+            }, [state.isTimeRunning, isObsView]);
+
+            // Función unificada robusta para actualizar el estado sin pisar datos
+            const updateState = (key, value) => {
+                if (isObsView) return;
+                
+                const currentState = stateRef.current; // Usar siempre el último real
+                const newState = typeof key === 'object' 
+                    ? { ...currentState, ...key } 
+                    : { ...currentState, [key]: value };
+                
+                setState(newState);
+
+                connections.forEach(conn => {
+                    if (conn.open) {
+                        conn.send({ type: 'STATE_UPDATE', payload: newState });
+                    }
+                });
+            };
+
+            // Función para actualizar propiedades específicas de los elementos Custom (x, y, size, color)
+            const updateCustomElement = (elementKey, newData) => {
+                if (isObsView) return;
+                
+                const currentElements = stateRef.current.customElements;
+                updateState('customElements', {
+                    ...currentElements,
+                    [elementKey]: {
+                        ...currentElements[elementKey],
+                        ...newData
+                    }
+                });
+            };
+
+            const handleImageUpload = (e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            const canvas = document.createElement('canvas');
+                            const MAX_WIDTH = 1200; // Límite razonable
+                            let width = img.width;
+                            let height = img.height;
+                            
+                            // Mantener proporción perfecta
+                            if (width > MAX_WIDTH) {
+                                height = Math.round((height * MAX_WIDTH) / width);
+                                width = MAX_WIDTH;
+                            }
+                            canvas.width = width;
+                            canvas.height = height;
+                            
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, 0, 0, width, height);
+                            
+                            // GUARDAR COMO PNG PARA NO PERDER TRANSPARENCIA!
+                            const dataUrl = canvas.toDataURL('image/png'); 
+                            
+                            updateState({ 
+                                customImage: dataUrl, 
+                                customImageWidth: width,
+                                customImageHeight: height,
+                                theme: 'custom' 
+                            });
+                        };
+                        img.src = event.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                }
+            };
+
+            const copyObsLink = () => {
+                if (!peerId) {
+                    alert("Esperá que se genere tu ID de conexión primero.");
+                    return;
+                }
+                const url = new URL(window.location.href);
+                url.searchParams.set('obs', 'true');
+                url.searchParams.set('hostId', peerId);
+                
+                const tempInput = document.createElement('input');
+                tempInput.value = url.toString();
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                try {
+                    document.execCommand('copy');
+                    alert("¡Link copiado! Pegalo en OBS. Resolución recomendada: Ancho 1920, Alto 1080.");
+                } catch (err) {
+                    alert("Error copiando el link.");
+                }
+                document.body.removeChild(tempInput);
+            };
+
+            // === VISTA OBS (CLIENTE P2P) ===
+            if (isObsView) {
+                if (!state.showScoreboard) return null;
+                return (
+                    <div className="w-screen h-screen overflow-hidden flex justify-center items-start pt-16 pointer-events-none select-none">
+                        <ScoreboardRenderer state={state} isEditMode={false} />
+                    </div>
+                );
+            }
+
+            // === VISTA PANEL DE CONTROL ===
+            return (
+                <div className="min-h-screen p-4 sm:p-6 lg:p-8 overflow-y-auto">
+                    <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8">
+                        
+                        {/* COLUMNA IZQUIERDA: CONTROLES */}
+                        <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-8">
+                            
+                            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                                <h1 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-blue-600 flex items-center gap-2">
+                                    <Icon path={ICONS.Settings} className="text-sky-400" /> Panel Caster
+                                </h1>
+                                <button 
+                                    onClick={() => updateState('showScoreboard', !state.showScoreboard)}
+                                    className={`px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition ${
+                                        state.showScoreboard 
+                                            ? 'bg-rose-500/10 text-rose-400 hover:bg-rose-500/20' 
+                                            : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
+                                    }`}
+                                >
+                                    <Icon path={state.showScoreboard ? ICONS.EyeOff : ICONS.Eye} size={18} />
+                                    {state.showScoreboard ? 'Ocultar' : 'Mostrar'}
+                                </button>
+                            </div>
+
+                            {/* Equipos */}
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+                                    <label className="block text-xs font-bold text-slate-400 mb-2 text-center uppercase tracking-wider">Local</label>
+                                    <input 
+                                        type="text" value={state.homeName} 
+                                        onChange={(e) => updateState('homeName', e.target.value.toUpperCase())}
+                                        className="w-full bg-slate-950 border border-slate-600 rounded-lg p-2 text-center font-black text-xl mb-3 focus:border-sky-500 outline-none uppercase"
+                                        maxLength={15}
+                                    />
+                                    <input type="color" value={state.homeColor} onChange={(e) => updateState('homeColor', e.target.value)} className="w-full h-8 rounded mb-4 cursor-pointer bg-transparent" />
+                                    <div className="flex items-center justify-center gap-2">
+                                        <button onClick={() => updateState('homeScore', Math.max(0, state.homeScore - 1))} className="bg-slate-700 hover:bg-slate-600 p-3 rounded-lg"><Icon path={ICONS.Minus} size={20}/></button>
+                                        <span className="text-4xl font-black w-12 text-center">{state.homeScore}</span>
+                                        <button onClick={() => updateState('homeScore', state.homeScore + 1)} className="bg-sky-600 hover:bg-sky-500 p-3 rounded-lg shadow-lg shadow-sky-900"><Icon path={ICONS.Plus} size={20}/></button>
+                                    </div>
+                                </div>
+                                <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+                                    <label className="block text-xs font-bold text-slate-400 mb-2 text-center uppercase tracking-wider">Visitante</label>
+                                    <input 
+                                        type="text" value={state.awayName} 
+                                        onChange={(e) => updateState('awayName', e.target.value.toUpperCase())}
+                                        className="w-full bg-slate-950 border border-slate-600 rounded-lg p-2 text-center font-black text-xl mb-3 focus:border-rose-500 outline-none uppercase"
+                                        maxLength={15}
+                                    />
+                                    <input type="color" value={state.awayColor} onChange={(e) => updateState('awayColor', e.target.value)} className="w-full h-8 rounded mb-4 cursor-pointer bg-transparent" />
+                                    <div className="flex items-center justify-center gap-2">
+                                        <button onClick={() => updateState('awayScore', Math.max(0, state.awayScore - 1))} className="bg-slate-700 hover:bg-slate-600 p-3 rounded-lg"><Icon path={ICONS.Minus} size={20}/></button>
+                                        <span className="text-4xl font-black w-12 text-center">{state.awayScore}</span>
+                                        <button onClick={() => updateState('awayScore', state.awayScore + 1)} className="bg-rose-600 hover:bg-rose-500 p-3 rounded-lg shadow-lg shadow-rose-900"><Icon path={ICONS.Plus} size={20}/></button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Reloj */}
+                            <div className="bg-slate-800/50 p-5 rounded-xl border border-slate-700 flex flex-col items-center">
+                                <h3 className="text-xs font-bold text-slate-400 mb-3 uppercase tracking-wider">Reloj</h3>
+                                <div className="flex items-center gap-6">
+                                    <span className="text-5xl font-mono font-black bg-slate-950 px-6 py-2 rounded-xl border border-slate-600 text-amber-400">
+                                        {formatTime(state.timeSeconds)}
+                                    </span>
+                                    <div className="flex flex-col gap-2">
+                                        <button 
+                                            onClick={() => updateState('isTimeRunning', !state.isTimeRunning)}
+                                            className={`p-3 rounded-xl transition ${state.isTimeRunning ? 'bg-amber-600 text-white' : 'bg-emerald-600 text-white'}`}
+                                        >
+                                            <Icon path={state.isTimeRunning ? ICONS.Square : ICONS.Play} />
+                                        </button>
+                                        <button 
+                                            onClick={() => updateState({ timeSeconds: 0, isTimeRunning: false })}
+                                            className="p-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white"
+                                        >
+                                            <Icon path={ICONS.RotateCcw} />
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Estilos */}
+                            <div className="bg-slate-800/50 p-5 rounded-xl border border-slate-700">
+                                <h3 className="text-xs font-bold text-slate-400 mb-3 uppercase tracking-wider">Temas Visuales</h3>
+                                <div className="grid grid-cols-2 gap-2 mb-3">
+                                    {['premier', 'champions', 'libertadores', 'sudamericana'].map(t => (
+                                        <button
+                                            key={t} onClick={() => updateState('theme', t)}
+                                            className={`p-2 rounded-lg text-xs font-black uppercase tracking-wider border ${
+                                                state.theme === t ? 'bg-sky-600 text-white border-sky-400' : 'bg-slate-900 text-slate-400 border-slate-700'
+                                            }`}
+                                        >{t}</button>
+                                    ))}
+                                </div>
+                                <div className="relative">
+                                    <input type="file" accept="image/png, image/jpeg" onChange={handleImageUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+                                    <button className={`w-full p-3 rounded-lg text-sm font-black uppercase flex justify-center items-center gap-2 border ${
+                                        state.theme === 'custom' ? 'bg-purple-600 text-white border-purple-400' : 'bg-slate-900 text-slate-400 border-slate-700'
+                                    }`}>
+                                        <Icon path={ICONS.Upload} size={16} /> Subir Gráfico Propio (Custom)
+                                    </button>
+                                </div>
+                                
+                                {}
+                                {state.theme === 'custom' && (
+                                    <div className="mt-4 space-y-4">
+                                        <div className="p-3 bg-slate-950 rounded-lg border border-purple-500/30">
+                                            <p className="text-xs text-purple-300 font-bold flex justify-between">
+                                                <span>Escala General del Marcador</span> <span>{state.customScale.toFixed(2)}x</span>
+                                            </p>
+                                            <input type="range" min="0.5" max="2" step="0.05" value={state.customScale} onChange={(e) => updateState('customScale', parseFloat(e.target.value))} className="w-full mt-2 accent-purple-500"/>
+                                            <p className="text-[11px] text-slate-500 mt-2">💡 Tip: Arrastrá los textos en la vista previa derecha para acomodarlos.</p>
+                                        </div>
+
+                                        <div className="p-4 bg-slate-950 rounded-lg border border-slate-700">
+                                            <h4 className="text-[11px] font-black text-slate-400 mb-3 uppercase flex items-center gap-1"><Icon path={ICONS.Edit} size={14}/> Editar Formato de Textos Custom</h4>
+                                            <div className="space-y-3">
+                                                {[
+                                                    { id: 'homeName', label: 'Nombre Local' },
+                                                    { id: 'homeScore', label: 'Goles Local' },
+                                                    { id: 'time', label: 'Reloj' },
+                                                    { id: 'awayScore', label: 'Goles Visitante' },
+                                                    { id: 'awayName', label: 'Nombre Visitante' },
+                                                ].map(item => (
+                                                    <div key={item.id} className="flex items-center gap-3 bg-slate-900 p-2 rounded border border-slate-800">
+                                                        <span className="text-[10px] font-bold text-slate-300 w-24 truncate">{item.label}</span>
+                                                        <input 
+                                                            type="color" 
+                                                            value={state.customElements[item.id].color} 
+                                                            onChange={(e) => updateCustomElement(item.id, { color: e.target.value })}
+                                                            className="w-6 h-6 rounded cursor-pointer bg-transparent border-0"
+                                                            title="Color de este texto"
+                                                        />
+                                                        <div className="flex-1 flex items-center gap-2">
+                                                            <span className="text-[9px] font-bold text-slate-500">A-</span>
+                                                            <input 
+                                                                type="range" min="10" max="120" step="1" 
+                                                                value={state.customElements[item.id].size} 
+                                                                onChange={(e) => updateCustomElement(item.id, { size: parseInt(e.target.value) })}
+                                                                className="flex-1 accent-purple-500"
+                                                            />
+                                                            <span className="text-[9px] font-bold text-slate-500">A+</span>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Exportar a OBS */}
+                            <div className="bg-slate-950 p-5 rounded-xl border border-dashed border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.1)]">
+                                <h3 className="font-bold text-emerald-400 flex items-center gap-2 mb-2"><Icon path={ICONS.Monitor} size={20} /> Conexión P2P OBS Studio</h3>
+                                <p className="text-xs text-slate-400 mb-2 font-mono bg-slate-900 p-2 rounded">Estado: <span className={connections.length > 0 ? "text-emerald-400 font-bold" : "text-amber-400 font-bold"}>{connectionStatus}</span></p>
+                                <p className="text-xs text-slate-400 mb-4">La conexión es P2P local. Copiá el link y pegalo en OBS como <strong>Navegador (Browser Source)</strong> a <strong>1920x1080</strong>. ¡No cierres esta pestaña!</p>
+                                <button 
+                                    onClick={copyObsLink}
+                                    className={`w-full py-3 rounded-lg font-black uppercase text-sm flex items-center justify-center gap-2 ${peerId ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-slate-700 text-slate-400 cursor-not-allowed'}`}
+                                    disabled={!peerId}
+                                >
+                                    <Icon path={ICONS.Copy} size={18} /> {peerId ? 'Copiar Link para OBS' : 'Inicializando red...'}
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* COLUMNA DERECHA: PREVIEW Y CANVAS OBS */}
+                        <div className="lg:col-span-7 flex flex-col pt-2">
+                            <h2 className="text-lg font-black text-slate-300 flex items-center gap-2 mb-4">
+                                <Icon path={ICONS.Monitor} className="text-slate-500" />
+                                Zona de Captura (Lienzo OBS 1920x1080)
+                            </h2>
+                            <div className="relative w-full aspect-video bg-slate-900 rounded-xl overflow-hidden shadow-[0_0_40px_rgba(0,0,0,0.5)] border-2 border-slate-700/50 flex justify-center items-start pt-12">
+                                
+                                {/* Fondo decorativo para previsualizar, en OBS no se ve */}
+                                <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: "url('https://images.unsplash.com/photo-1518605368461-1e1e127394db?auto=format&fit=crop&q=80')", backgroundSize: 'cover', backgroundPosition: 'center' }}></div>
+                                <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-transparent to-transparent pointer-events-none"></div>
+
+                                <div className="absolute top-2 left-2 px-2 py-1 bg-red-500 text-white text-[10px] font-black uppercase rounded animate-pulse shadow-lg">En vivo / Preview</div>
+
+                                {state.showScoreboard && (
+                                    <div className="relative z-10 origin-top transform scale-[0.6] sm:scale-75 lg:scale-90 xl:scale-100 transition-transform">
+                                        <ScoreboardRenderer state={state} isEditMode={true} updateCustomElement={updateCustomElement} />
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
     </script>
-
-    <!-- Toast Notification Container -->
-    <div id="toastContainer" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
 </body>
 </html>
